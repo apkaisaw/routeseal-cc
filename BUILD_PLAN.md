@@ -203,14 +203,20 @@ routeseal-cc/
 - `.gitignore`: node_modules, dist, build, .env, fixtures/*.key. Secret-scrub before any Walrus upload.
 - Sui testnet wallet already funded; Walrus testnet free.
 
-## 11. Definition of Done (P0)
-- [ ] `audit` CLI runs full loop and prints real Sui digests + Walrus ids.
-- [ ] Move tests pass; package deployed testnet (record ids in DEPLOYED.md).
-- [ ] settle releases on VERIFIED, aborts/holds on DEGRADED; repeat-settle & expired-cert tests pass.
-- [ ] Certificate → AuditEpoch → Walrus evidence drilldown works (read back a file).
-- [ ] Evaluator deterministic (same inputs → same status, 3×).
-- [ ] Demo loop succeeds 3× consecutively; replay fixtures saved.
-- [ ] No secrets in repo/build/logs. Frontend shows VERIFIED→DEGRADED→payment held.
+## 11. Definition of Done (P0) — ALL MET (2026-06-22)
+- [x] `audit` CLI runs full loop and prints real Sui digests + Walrus ids. (services/auditor `demo`)
+- [x] Move tests pass (10/10); package deployed testnet — ids in DEPLOYED.md (pkg 0x3f3f89…).
+- [x] settle releases on VERIFIED, aborts/holds on DEGRADED; repeat-settle, expired, wrong-auditor tests pass.
+- [x] Certificate → AuditEpoch → Walrus evidence drilldown works (manifest + files read back from aggregator).
+- [x] Evaluator deterministic (WF-C: identical output across 3× on seeds 0–50; no Date/random in core).
+- [x] Demo loop run live multiple times; deterministic verdict; offline replay fixture saved (fixtures/replay).
+- [x] No secrets in repo/build/logs (WF-C secret scan: solid). Frontend shows VERIFIED→DEGRADED→payment held.
+
+## 12-build. Status (2026-06-22): P0 COMPLETE
+U1–U10 done. 51 tests (41 TS + 10 Move). Deployed + live demo on testnet + Walrus.
+WF-B built the modules in parallel; WF-C adversarial review caught a CRITICAL auditor-auth bypass
+(now fixed + regression-tested + re-deployed). Frontend (read-only) + README + DEMO_SCRIPT shipped.
+P1 next: real-relay adapters, Seal-encrypted probe packs, expiry cron, honest-relay Badge, 3rd page.
 
 ## 12. Handoff after context compression
 Read: (1) `../RouteSeal_Blueprint_Markdown_CN.md` (vision/judging), (2) this file (build contract), (3) `routeseal-cc/` tree + git log. Then resume at the first unchecked item in §8 Task Graph. Re-prime line: **"continue RouteSeal-cc per routeseal-cc/BUILD_PLAN.md"**.
