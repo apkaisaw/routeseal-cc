@@ -3,9 +3,9 @@ import { dirname, resolve } from 'node:path';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 export const NETWORK = 'testnet' as const;
-export const PACKAGE_ID = '0x143841441ffb443e16b213b5e69af45827d6ef6d900fd6d8f32b2ad23345d3e3';
+export const PACKAGE_ID = '0x3f3f89f09eba31431b10791768f36ef8e6c951924499ef4511be818519fe6875';
 export const MODULE = 'route_seal';
-export const AUDITOR_CAP = '0xf936e6459bb0c9aa8de4437c9dae3b8f7ff3f677a61981149d122540a219b068';
+export const AUDITOR_CAP = '0xd7b3cb7fc20f10bcee4fafacb1b9c7825f8c4e5d182170667a3b8314417a724b';
 export const DEPLOYER = '0xc8ac0013ed934bddffda62301c1af9f1e72b9a7afd1aeb55d2561471a8d68bfd';
 /** SLA buyer = deployer (signs everything); provider = a distinct address so payout is a real transfer. */
 export const BUYER = DEPLOYER;
@@ -16,8 +16,8 @@ export const WALRUS_AGGREGATOR = 'https://aggregator.walrus-testnet.walrus.space
 export const WALRUS_EPOCHS = 5;
 
 /** Demo economics (MIST). 1 SUI = 1e9 MIST. */
-export const PRICE_PER_EPOCH = 30_000_000n; // 0.03 SUI
-export const SLA_FUNDING = 50_000_000n; // 0.05 SUI
+export const PRICE_PER_EPOCH = 10_000_000n; // 0.01 SUI
+export const SLA_FUNDING = 20_000_000n; // 0.02 SUI
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '../../..');

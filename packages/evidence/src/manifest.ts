@@ -61,6 +61,5 @@ export function attachBlobIds(
       ...f,
       blobId: Object.prototype.hasOwnProperty.call(ids, f.name) ? ids[f.name]! : f.blobId,
     })),
-    report: manifest.report,
   };
 }

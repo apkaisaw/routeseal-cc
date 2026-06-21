@@ -1,0 +1,19 @@
+
+=== RouteSeal offline audit (seed 42, no network) ===
+
+────────────────────────────────────────────────────────────────────────
+relay mode = HONEST
+  capability 100  context 100  op 100  err 0%
+  gates: capability_min=✓  context_min=✓  error_rate_max=✓  min_samples=✓  critical=✓
+  → composite 100  STATUS VERIFIED
+────────────────────────────────────────────────────────────────────────
+relay mode = MIXED
+  capability 33  context 100  op 100  err 0%
+  gates: capability_min=✗  context_min=✓  error_rate_max=✓  min_samples=✓  critical=✗
+  → composite 63.33  STATUS DEGRADED
+────────────────────────────────────────────────────────────────────────
+relay mode = TRUNCATED
+  capability 100  context 50  op 50  err 9%
+  gates: capability_min=✓  context_min=✗  error_rate_max=✗  min_samples=✓  critical=✗
+  → composite 77.5  STATUS DEGRADED
+────────────────────────────────────────────────────────────────────────

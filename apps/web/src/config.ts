@@ -1,15 +1,15 @@
 export const NETWORK = 'testnet';
-export const PACKAGE_ID = '0x143841441ffb443e16b213b5e69af45827d6ef6d900fd6d8f32b2ad23345d3e3';
+export const PACKAGE_ID = '0x3f3f89f09eba31431b10791768f36ef8e6c951924499ef4511be818519fe6875';
 export const MODULE = 'route_seal';
 export const WALRUS_AGGREGATOR = 'https://aggregator.walrus-testnet.walrus.space';
 
 /** Defaults from the recorded demo run (DEPLOYED.md) so the viewer shows something immediately. */
 export const DEFAULTS = {
-  endpointId: '0x9c8b1921fb0984a105cd7eb662759300ce537eb589ae6012801962fb37760f5f',
-  certId: '0x0bb7449707c68d53ff716396e4ed457a4e5a20354619e93fdb8c0dd2fd26918b',
-  slaId: '0x5394a5dd74a72b05f53b11488b937adfb99ba3c88e19c2953a5daf27845eefbe',
-  evidenceVerified: 'GE_qAakZ5F73NdSOetEO3F02oyhHIyA20KV9ySRXSvM',
-  evidenceDegraded: 'Ws2NfH8CVEZSMpbjI2yxcEj9VRqk6l1zfpaCAQcbTII',
+  endpointId: '0x403e4bd6126785535b200d183523b54a9fa677c562cdce2ce59065ce65eba31d',
+  certId: '0xd8597aff733c68d44bd9c52a6fd1e6727cffe6b450fafba09f2f7cc60ac4009c',
+  slaId: '0x35e842c828e9f82da12dfb88713f9d445cf9ce45e9452d7d0749bc0e7df01637',
+  evidenceVerified: 'VfPR5ty_YNV5DeL7tnYQQBN4JyeuNIz2Kb3g4R3f_8A',
+  evidenceDegraded: 'wUnoSb9ofIkXoTVEwpYhmuQgAu1Ek9aRhm_AyoM6lZs',
 };
 
 export const STATUS_NAME = ['VERIFIED', 'DEGRADED', 'INCONCLUSIVE', 'EXPIRED'] as const;

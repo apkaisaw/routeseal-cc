@@ -25,7 +25,6 @@ const EEndpointMismatch: u64 = 2;
 const EExpired: u64 = 3;
 const EAlreadySettled: u64 = 4;
 const EInsufficientFunds: u64 = 5;
-#[allow(unused_const)]
 const EWrongAuditor: u64 = 6;
 const ENotBuyer: u64 = 7;
 
@@ -40,6 +39,8 @@ public struct EndpointRecord has key {
 }
 
 /// Shared, mutable certificate reflecting the latest published audit for an endpoint.
+/// `auditor` records which AuditorCap holder published the latest result; settlement
+/// only honours certificates produced by the SLA's designated auditor.
 public struct Certificate has key {
     id: UID,
     endpoint_id: ID,
@@ -48,6 +49,7 @@ public struct Certificate has key {
     valid_until_ms: u64,
     evidence_ref: String,
     epoch: u64,
+    auditor: address,
 }
 
 /// Shared immutable record of a single audit epoch (no mutators).
@@ -119,7 +121,7 @@ public struct SlaCancelled has copy, drop {
 // ===== Functions =====
 
 /// Register an endpoint and create its initial (inconclusive) certificate.
-public entry fun register_endpoint(
+public fun register_endpoint(
     alias: vector<u8>,
     claimed_profile: vector<u8>,
     ctx: &mut TxContext,
@@ -140,6 +142,7 @@ public entry fun register_endpoint(
         valid_until_ms: 0,
         evidence_ref: string::utf8(b""),
         epoch: 0,
+        auditor: @0x0,
     };
 
     event::emit(EndpointRegistered { endpoint_id, owner: ctx.sender() });
@@ -149,13 +152,13 @@ public entry fun register_endpoint(
 }
 
 /// Mint an auditor capability for the sender.
-public entry fun mint_auditor_cap(ctx: &mut TxContext) {
+public fun mint_auditor_cap(ctx: &mut TxContext) {
     let cap = AuditorCap { id: object::new(ctx), auditor: ctx.sender() };
     transfer::transfer(cap, ctx.sender());
 }
 
 /// Pre-commit to an audit (hash commitment) before publishing results.
-public entry fun commit_audit(
+public fun commit_audit(
     cap: &AuditorCap,
     endpoint_id: ID,
     _policy_hash: vector<u8>,
@@ -169,7 +172,7 @@ public entry fun commit_audit(
 }
 
 /// Publish audit results: record an immutable AuditEpoch and update the certificate.
-public entry fun publish_audit(
+public fun publish_audit(
     cap: &AuditorCap,
     cert: &mut Certificate,
     endpoint_id: ID,
@@ -182,7 +185,6 @@ public entry fun publish_audit(
     clock: &Clock,
     ctx: &mut TxContext,
 ) {
-    let _ = cap;
     assert!(cert.endpoint_id == endpoint_id, EEndpointMismatch);
 
     let evidence = string::utf8(evidence_ref);
@@ -203,6 +205,7 @@ public entry fun publish_audit(
     cert.evidence_ref = evidence;
     cert.policy_hash = policy_hash;
     cert.epoch = epoch;
+    cert.auditor = cap.auditor;
 
     event::emit(AuditPublished { status, epoch, evidence_ref: evidence });
 
@@ -210,7 +213,7 @@ public entry fun publish_audit(
 }
 
 /// Create and fund a shared SLA escrow contract.
-public entry fun create_sla(
+public fun create_sla(
     funds: Coin<SUI>,
     provider: address,
     endpoint_id: ID,
@@ -239,12 +242,12 @@ public entry fun create_sla(
 }
 
 /// Add more funds to an existing SLA escrow.
-public entry fun fund_sla(sla: &mut SLAContract, c: Coin<SUI>) {
+public fun fund_sla(sla: &mut SLAContract, c: Coin<SUI>) {
     balance::join(&mut sla.funds, coin::into_balance(c));
 }
 
 /// Settle one verified epoch: pay the provider and advance the settlement cursor.
-public entry fun settle_epoch(
+public fun settle_epoch(
     sla: &mut SLAContract,
     cert: &Certificate,
     clock: &Clock,
@@ -252,8 +255,12 @@ public entry fun settle_epoch(
 ) {
     assert!(cert.endpoint_id == sla.endpoint_id, EEndpointMismatch);
     assert!(cert.policy_hash == sla.policy_hash, EPolicyMismatch);
+    // The certificate must have been produced by THIS SLA's designated auditor.
+    // Without this, anyone could mint a cap, forge a VERIFIED cert, and drain the escrow.
+    assert!(cert.auditor == sla.auditor, EWrongAuditor);
     assert!(cert.status == VERIFIED, ENotVerified);
     assert!(clock::timestamp_ms(clock) <= cert.valid_until_ms, EExpired);
+    // Epochs are 1-indexed: last_settled_epoch starts at 0, so epoch 0 is never settleable.
     assert!(cert.epoch > sla.last_settled_epoch, EAlreadySettled);
     assert!(balance::value(&sla.funds) >= sla.price_per_epoch, EInsufficientFunds);
 
@@ -268,7 +275,7 @@ public entry fun settle_epoch(
 }
 
 /// Cancel an SLA and refund all remaining funds to the buyer.
-public entry fun cancel_sla(sla: &mut SLAContract, ctx: &mut TxContext) {
+public fun cancel_sla(sla: &mut SLAContract, ctx: &mut TxContext) {
     assert!(ctx.sender() == sla.buyer, ENotBuyer);
 
     let refund = balance::withdraw_all(&mut sla.funds);
@@ -398,6 +405,61 @@ fun test_happy_path() {
         let paid = ts::take_from_sender<Coin<SUI>>(&scenario);
         assert!(coin::value(&paid) == ONE_SUI, 102);
         ts::return_to_sender(&scenario, paid);
+    };
+
+    ts::end(scenario);
+}
+
+#[test]
+#[expected_failure(abort_code = EWrongAuditor)]
+fun test_wrong_auditor() {
+    let mut scenario = ts::begin(BUYER);
+
+    ts::next_tx(&mut scenario, PROVIDER);
+    {
+        register_endpoint(b"e", b"p", ts::ctx(&mut scenario));
+    };
+    ts::next_tx(&mut scenario, PROVIDER);
+    let cert0 = ts::take_shared<Certificate>(&scenario);
+    let endpoint_id = cert0.endpoint_id;
+    ts::return_shared(cert0);
+
+    // SLA designates AUDITOR as its trusted auditor.
+    ts::next_tx(&mut scenario, BUYER);
+    {
+        let funds = mint_3_sui(ts::ctx(&mut scenario));
+        create_sla(funds, PROVIDER, endpoint_id, POLICY, AUDITOR, ONE_SUI, ts::ctx(&mut scenario));
+    };
+
+    // OUTSIDER mints their OWN cap and forges a VERIFIED cert for the same endpoint/policy.
+    ts::next_tx(&mut scenario, OUTSIDER);
+    {
+        mint_auditor_cap(ts::ctx(&mut scenario));
+    };
+    ts::next_tx(&mut scenario, OUTSIDER);
+    {
+        let cap = ts::take_from_sender<AuditorCap>(&scenario);
+        let mut cert = ts::take_shared<Certificate>(&scenario);
+        let clock = clock::create_for_testing(ts::ctx(&mut scenario));
+        publish_audit(
+            &cap, &mut cert, endpoint_id, 1, VERIFIED,
+            b"ev", POLICY, b"eval", 10_000_000, &clock, ts::ctx(&mut scenario),
+        );
+        clock::destroy_for_testing(clock);
+        ts::return_shared(cert);
+        ts::return_to_sender(&scenario, cap);
+    };
+
+    // Settlement must abort: cert.auditor (OUTSIDER) != sla.auditor (AUDITOR).
+    ts::next_tx(&mut scenario, BUYER);
+    {
+        let mut sla = ts::take_shared<SLAContract>(&scenario);
+        let cert = ts::take_shared<Certificate>(&scenario);
+        let clock = clock::create_for_testing(ts::ctx(&mut scenario));
+        settle_epoch(&mut sla, &cert, &clock, ts::ctx(&mut scenario));
+        clock::destroy_for_testing(clock);
+        ts::return_shared(cert);
+        ts::return_shared(sla);
     };
 
     ts::end(scenario);

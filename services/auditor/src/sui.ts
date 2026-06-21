@@ -16,7 +16,7 @@ export const client = new SuiClient({ url: getFullnodeUrl(NETWORK) });
 
 /** Explicit budget so settle_epoch on a DEGRADED cert submits + aborts ON-CHAIN (real failed tx)
  *  instead of failing during the SDK's gas dry-run. Cap only; actual gas charged is the real cost. */
-const GAS_BUDGET = 100_000_000n;
+const GAS_BUDGET = 25_000_000n;
 
 /** Load the Ed25519 keypair for `addr` from the local Sui keystore (never leaves this machine). */
 export function loadKeypair(addr: string): Ed25519Keypair {

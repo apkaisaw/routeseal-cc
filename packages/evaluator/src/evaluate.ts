@@ -74,6 +74,12 @@ function passJsonSchema(output: string, expect: JsonSchemaExpect): boolean {
     if (!(key in obj)) return false;
     if (runtimeType(obj[key]) !== want) return false;
   }
+  // Reject extra keys: the probes demand exactly the declared schema, so a model
+  // that leaks/appends fields (PII, schema drift) must fail, not silently pass.
+  const allowed = new Set([...expect.required, ...Object.keys(expect.types)]);
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) return false;
+  }
   return true;
 }
 

@@ -58,14 +58,23 @@ async function runEpoch(state: DeploymentState, mode: RelayMode, epoch: number, 
   console.log(`  → composite ${s.composite}  STATUS ${s.status}`);
 
   console.log('▶ evidence → Walrus …');
+  // Deterministic logical timestamp so identical (seed, epoch) → identical manifest bytes
+  // → identical content-addressed blobId (re-runs dedup on Walrus). Real expiry is wall-clock below.
+  const createdAtMs = 1_700_000_000_000 + seed * 1000 + epoch;
   const up = await uploadEvidence(
-    { auditId: `${state.endpointId.slice(0, 10)}-e${epoch}`, endpointId: state.endpointId, epoch, policyHash: POLICY_HASH, probePackHash: PROBE_PACK_HASH, evaluatorHash: EVALUATOR_HASH, createdAtMs: Date.now() },
+    { auditId: `${state.endpointId.slice(0, 10)}-e${epoch}`, endpointId: state.endpointId, epoch, policyHash: POLICY_HASH, probePackHash: PROBE_PACK_HASH, evaluatorHash: EVALUATOR_HASH, createdAtMs },
     s,
     run.files,
   );
   console.log(`  storage   ${up.storageKind}   files ${run.files.length}`);
   console.log(`  evidence  ${up.evidenceRef}`);
   console.log(`  view      ${walrusUrl(up.evidenceRef)}`);
+  if (up.storageKind !== 'walrus') {
+    throw new Error(
+      `refusing to publish: evidence storage is "${up.storageKind}", not fully on Walrus — ` +
+        `the on-chain evidence_ref would point at bytes no relying party can fetch.`,
+    );
+  }
 
   console.log('▶ publish_audit  (Certificate ← ' + s.status + ') …');
   const validUntilMs = Date.now() + 60 * 60 * 1000;
@@ -83,6 +92,22 @@ async function runEpoch(state: DeploymentState, mode: RelayMode, epoch: number, 
     console.log(`  ✗ PAYMENT HELD — settle aborted (${name}). Funds stay in escrow.`);
     if (settle.digest) console.log(`  tx         ${explorerTx(settle.digest)}  (on-chain rejection)`);
   }
+}
+
+/** Zero-network deterministic fallback: run the audit offchain for both modes and print scorecards.
+ *  Proves the core scoring loop with no Sui / Walrus dependency (demo safety net). */
+function cmdOffline(seed: number): void {
+  console.log(`\n=== RouteSeal offline audit (seed ${seed}, no network) ===\n`);
+  for (const mode of ['HONEST', 'MIXED', 'TRUNCATED'] as RelayMode[]) {
+    const r = runAudit(mode, seed);
+    const s = r.score;
+    line();
+    console.log(`relay mode = ${mode}`);
+    console.log(`  capability ${s.capability_parity.toFixed(0)}  context ${s.context_integrity.toFixed(0)}  op ${s.operational_reliability.toFixed(0)}  err ${(s.error_rate * 100).toFixed(0)}%`);
+    console.log(`  gates: ${s.hard_gates.map((g) => `${g.name}=${g.passed ? '✓' : '✗'}`).join('  ')}`);
+    console.log(`  → composite ${s.composite}  STATUS ${s.status}`);
+  }
+  line();
 }
 
 async function cmdStatus(): Promise<void> {
@@ -118,10 +143,12 @@ async function main(): Promise<void> {
     await runEpoch(state, mode, epoch, seed);
   } else if (cmd === 'status') {
     await cmdStatus();
+  } else if (cmd === 'offline') {
+    cmdOffline(Number(rest[0] ?? '42'));
   } else if (cmd === 'demo') {
     await cmdDemo(Number(rest[0] ?? '42'));
   } else {
-    console.log('usage: cli.ts <setup | audit MODE EPOCH [seed] | settle | demo [seed] | status>');
+    console.log('usage: cli.ts <setup | audit MODE EPOCH [seed] | demo [seed] | offline [seed] | status>');
   }
 }
 

@@ -39,8 +39,14 @@ export async function fetchManifest(blobId: string): Promise<EvidenceManifest> {
   return (await res.json()) as EvidenceManifest;
 }
 
-export async function fetchBlobText(blobId: string): Promise<string> {
+/** Fetch raw bytes + the sha256 the relying party computes itself (content-address check). */
+export async function fetchBlobVerified(blobId: string): Promise<{ text: string; sha256: string; bytes: number }> {
   const res = await fetch(walrusUrl(blobId));
   if (!res.ok) throw new Error(`Walrus ${res.status} for ${blobId}`);
-  return res.text();
+  const buf = await res.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  const sha256 = Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return { text: new TextDecoder().decode(buf), sha256, bytes: buf.byteLength };
 }

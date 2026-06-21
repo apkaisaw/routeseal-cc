@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DEFAULTS, walrusUrl, short } from './config';
-import { fetchManifest, fetchBlobText, type EvidenceManifest } from './walrus';
+import { fetchManifest, fetchBlobVerified, type EvidenceManifest } from './walrus';
 import { StatusBadge, Gate } from './ui';
 
 export function EvidenceViewer({ initialRef }: { initialRef: string }) {
@@ -10,6 +10,7 @@ export function EvidenceViewer({ initialRef }: { initialRef: string }) {
   const [error, setError] = useState('');
   const [openFile, setOpenFile] = useState<string>('');
   const [fileText, setFileText] = useState<string>('');
+  const [fileVerified, setFileVerified] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (initialRef) {
@@ -37,12 +38,14 @@ export function EvidenceViewer({ initialRef }: { initialRef: string }) {
     };
   }, [ref]);
 
-  const viewFile = async (name: string, blobId: string) => {
+  const viewFile = async (name: string, blobId: string, expectedSha: string) => {
     setOpenFile(name);
     setFileText('loading…');
+    setFileVerified(null);
     try {
-      const t = await fetchBlobText(blobId);
-      setFileText(t);
+      const { text, sha256 } = await fetchBlobVerified(blobId);
+      setFileText(text);
+      setFileVerified(sha256 === expectedSha);
     } catch (err) {
       setFileText(err instanceof Error ? err.message : String(err));
     }
@@ -95,14 +98,24 @@ export function EvidenceViewer({ initialRef }: { initialRef: string }) {
             <div className="files">
               {manifest.files.map((f) => (
                 <div key={f.name} className="file">
-                  <button className="link" onClick={() => viewFile(f.name, f.blobId)}>{f.name}</button>
+                  <button className="link" onClick={() => viewFile(f.name, f.blobId, f.sha256)}>{f.name}</button>
                   <span className="muted small">{f.bytes} b · sha256 {short(f.sha256)}</span>
                 </div>
               ))}
             </div>
             {openFile && (
               <div className="filebody">
-                <div className="row between"><strong>{openFile}</strong><button className="ghost" onClick={() => setOpenFile('')}>close</button></div>
+                <div className="row between">
+                  <strong>{openFile}</strong>
+                  <span className="row gap">
+                    {fileVerified !== null && (
+                      <span className={fileVerified ? 'gate ok' : 'gate bad'}>
+                        {fileVerified ? '✓ sha256 verified' : '✗ sha256 mismatch'}
+                      </span>
+                    )}
+                    <button className="ghost" onClick={() => setOpenFile('')}>close</button>
+                  </span>
+                </div>
                 <pre>{fileText}</pre>
               </div>
             )}
