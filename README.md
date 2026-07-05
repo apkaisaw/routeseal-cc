@@ -53,6 +53,14 @@ All on Sui testnet with real Walrus evidence. Live transaction + blob ids are in
 3. **Walrus evidence** (`packages/evidence`). Manifest + raw responses + commitment, content-addressed; HTTP client with an offline `MemoryWalrusStore` fallback.
 4. **Sui execution** (`move/route_seal`). `Certificate` (dynamic, per-endpoint), immutable `AuditEpoch` records, and `SLAContract` escrow whose `settle_epoch` pays only on a VERIFIED, unexpired, policy-matched certificate.
 
+### P1: Seal-encrypted probes, expiry keeper, public Verify badge
+
+- **Seal-encrypted probe pack** (`packages/seal-guard`). The *next* audit's probe pack is encrypted with [Seal](https://seal-docs.wal.app) before it runs; its plaintext hash is committed on-chain first, the ciphertext lives on Walrus, and decryption is gated by an on-chain `seal_approve` policy that only an `AuditorCap` holder can satisfy. Anyone can verify the commitment; only the auditor can read the test content early. Run: `node --import tsx services/auditor/src/cli.ts seal-demo 42`.
+- **Certificate expiry keeper.** `expire_certificate` is a permissionless, idempotent Move function — a cron-run keeper flips a stale (time-lapsed) certificate to `EXPIRED` so the on-chain status stops silently reading `VERIFIED` after its window closes. Run: `node --import tsx services/auditor/src/cli.ts expire [certId]`.
+- **Public Verify page + shareable badge** (`apps/web`, tab **Public Verify** / `?view=verify&cert=0x...`). Paste any Certificate id, no wallet needed — live-reads Sui and renders a self-contained SVG badge (a `data:` URI, safe to embed in a README) plus a link anyone can re-open to re-check the live state themselves.
+
+See live results (tx digests, blob ids) for all three in [`DEPLOYED.md`](./DEPLOYED.md).
+
 The audit scores four dimensions — **capability parity, context integrity, operational reliability, error rate** — behind hard gates (`capability ≥ 85`, `context ≥ 85`, `error ≤ 5%`, min samples, **no critical-probe failure**). Composite = `0.55·capability + 0.25·context + 0.20·operational`. Status is gate-based, not vibes-based: any gate fails → `DEGRADED`.
 
 ---
@@ -72,20 +80,20 @@ node --import tsx services/auditor/src/cli.ts demo 42
 npm run dev -w @routeseal/web      # → http://localhost:5273
 ```
 
-Other commands: `setup`, `audit <HONEST|MIXED|TRUNCATED> <epoch> [seed]`, `status`.
+Other commands: `setup`, `audit <HONEST|MIXED|TRUNCATED> <epoch> [seed]`, `status`, `seal-demo [seed]` (Seal encrypt/commit/decrypt round trip), `expire [certId]` (permissionless expiry keeper).
 
 ---
 
 ## Tested & verified
 
-- **51 automated tests**: probes (9), demo-relay (12), evaluator (9), evidence (11), Move (10 — every settlement abort path, including auditor-authorization bypass).
+- **57 automated tests**: probes (9), demo-relay (12), evaluator (9), evidence (11), seal-guard (2), Move (14 — every settlement abort path including auditor-authorization bypass, plus certificate-expiry and Seal-policy coverage).
 - **Determinism**: same seed → byte-identical score; relay/evaluator have no `Date`/`Math.random` in library code.
-- **Live proof**: the 2-epoch loop runs on testnet; evidence reads back from the Walrus aggregator.
+- **Live proof**: the 2-epoch loop, the Seal encrypt→commit→decrypt round trip, and the expiry keeper all ran live on testnet; evidence reads back from the Walrus aggregator.
 - **Adversarial review** (multi-agent): Move abort coverage, evaluator determinism, evidence immutability, secret scan, reproducibility.
 
 ```bash
 sui move test --path move/route_seal
-for p in shared probes evaluator evidence; do node --import tsx --test "packages/$p/src/**/*.test.ts"; done
+for p in shared probes evaluator evidence seal-guard; do node --import tsx --test "packages/$p/src/**/*.test.ts"; done
 node --import tsx --test "scripts/demo-relay/src/**/*.test.ts"
 ```
 
@@ -97,13 +105,14 @@ packages/probes      11 probes (4 kinds) + answer fixtures
 scripts/demo-relay   seeded deterministic endpoint (HONEST/MIXED/TRUNCATED)
 packages/evaluator   deterministic scoring → AuditScore
 packages/evidence    manifest builder + Walrus client (+ offline store)
+packages/seal-guard  Seal encrypt/decrypt wrapper (probe-pack pre-commitment)
 services/auditor      orchestrator + Sui PTBs + CLI
-move/route_seal       Certificate / AuditEpoch / ProofSLA contracts
-apps/web              Vite + React: Overview + Evidence Viewer
+move/route_seal       Certificate / AuditEpoch / ProofSLA contracts + expiry + Seal policy
+apps/web              Vite + React: Overview + Evidence Viewer + Public Verify
 ```
 
 Design & build records: [`BUILD_PLAN.md`](./BUILD_PLAN.md) · deployment + live ids: [`DEPLOYED.md`](./DEPLOYED.md) · demo walkthrough: [`DEMO_SCRIPT.md`](./DEMO_SCRIPT.md).
 
 ## Honest scope
 
-No real LLM calls — the endpoint is a deterministic simulation so the demo is reproducible and self-contained (and there are no keys to leak). The contracts, scoring, evidence, and settlement are real and run on testnet. Real-relay adapters and Seal-encrypted probe packs are the natural next step (P1).
+No real LLM calls — the endpoint is a deterministic simulation so the demo is reproducible and self-contained (and there are no keys to leak). The contracts, scoring, evidence, settlement, Seal encryption, and expiry keeper are all real and run on testnet. Real-relay adapters (needing actual provider API keys) are the remaining next step.

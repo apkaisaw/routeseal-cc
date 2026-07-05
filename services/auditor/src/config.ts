@@ -3,9 +3,9 @@ import { dirname, resolve } from 'node:path';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 export const NETWORK = 'testnet' as const;
-export const PACKAGE_ID = '0x3f3f89f09eba31431b10791768f36ef8e6c951924499ef4511be818519fe6875';
+export const PACKAGE_ID = '0xccad394217b79f5f8fc647127cc060a585dffb6758f88518b9134ee847acd351';
 export const MODULE = 'route_seal';
-export const AUDITOR_CAP = '0xd7b3cb7fc20f10bcee4fafacb1b9c7825f8c4e5d182170667a3b8314417a724b';
+export const AUDITOR_CAP = '0x3925436162ece13a1ee3fa34448aa792e06297cd95584663185e8219f1a99947';
 export const DEPLOYER = '0xc8ac0013ed934bddffda62301c1af9f1e72b9a7afd1aeb55d2561471a8d68bfd';
 /** SLA buyer = deployer (signs everything); provider = a distinct address so payout is a real transfer. */
 export const BUYER = DEPLOYER;

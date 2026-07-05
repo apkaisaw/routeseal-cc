@@ -27,6 +27,8 @@ const EAlreadySettled: u64 = 4;
 const EInsufficientFunds: u64 = 5;
 const EWrongAuditor: u64 = 6;
 const ENotBuyer: u64 = 7;
+const ENotYetExpired: u64 = 8;
+const ENoAccess: u64 = 9;
 
 // ===== Objects =====
 
@@ -116,6 +118,11 @@ public struct Settled has copy, drop {
 
 public struct SlaCancelled has copy, drop {
     sla_id: ID,
+}
+
+public struct CertificateExpired has copy, drop {
+    endpoint_id: ID,
+    epoch: u64,
 }
 
 // ===== Functions =====
@@ -283,6 +290,24 @@ public fun cancel_sla(sla: &mut SLAContract, ctx: &mut TxContext) {
     transfer::public_transfer(coin_out, sla.buyer);
 
     event::emit(SlaCancelled { sla_id: object::id(sla) });
+}
+
+/// Flip a stale certificate's status to EXPIRED once its validity window has passed.
+/// Permissionless (any keeper can call it) and idempotent: a no-op if already expired.
+public fun expire_certificate(cert: &mut Certificate, clock: &Clock) {
+    if (cert.status != EXPIRED) {
+        assert!(clock::timestamp_ms(clock) > cert.valid_until_ms, ENotYetExpired);
+        cert.status = EXPIRED;
+        event::emit(CertificateExpired { endpoint_id: cert.endpoint_id, epoch: cert.epoch });
+    };
+}
+
+/// Seal access policy: only the address recorded on an AuditorCap may decrypt
+/// data sealed under this package's identity namespace (e.g. a pre-committed,
+/// not-yet-run probe pack). Object ownership already restricts who can pass
+/// `cap` into this call; the assert is defense-in-depth against a transferred cap.
+entry fun seal_approve(_id: vector<u8>, cap: &AuditorCap, ctx: &TxContext) {
+    assert!(cap.auditor == ctx.sender(), ENoAccess);
 }
 
 // ===========================================================================
@@ -866,6 +891,154 @@ fun test_cancel_by_buyer_refunds() {
         let refund = ts::take_from_sender<Coin<SUI>>(&scenario);
         assert!(coin::value(&refund) == 3 * ONE_SUI, 201);
         ts::return_to_sender(&scenario, refund);
+    };
+
+    ts::end(scenario);
+}
+
+#[test]
+fun test_expire_certificate_marks_expired() {
+    let mut scenario = ts::begin(BUYER);
+
+    ts::next_tx(&mut scenario, PROVIDER);
+    {
+        register_endpoint(b"e", b"p", ts::ctx(&mut scenario));
+    };
+
+    ts::next_tx(&mut scenario, AUDITOR);
+    {
+        mint_auditor_cap(ts::ctx(&mut scenario));
+    };
+
+    // Publish a VERIFIED cert valid until 5_000ms.
+    ts::next_tx(&mut scenario, AUDITOR);
+    {
+        let cap = ts::take_from_sender<AuditorCap>(&scenario);
+        let mut cert = ts::take_shared<Certificate>(&scenario);
+        let endpoint_id = cert.endpoint_id;
+        let clock = clock::create_for_testing(ts::ctx(&mut scenario));
+        publish_audit(
+            &cap, &mut cert, endpoint_id, 1, VERIFIED,
+            b"ev", POLICY, b"eval", 5_000, &clock, ts::ctx(&mut scenario),
+        );
+        clock::destroy_for_testing(clock);
+        ts::return_shared(cert);
+        ts::return_to_sender(&scenario, cap);
+    };
+
+    // now = 6_000 > valid_until -> expires.
+    ts::next_tx(&mut scenario, BUYER);
+    {
+        let mut cert = ts::take_shared<Certificate>(&scenario);
+        let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
+        clock::set_for_testing(&mut clock, 6_000);
+        expire_certificate(&mut cert, &clock);
+        assert!(cert.status == EXPIRED, 300);
+        clock::destroy_for_testing(clock);
+        ts::return_shared(cert);
+    };
+
+    // Idempotent: calling again after already EXPIRED is a no-op, does not abort.
+    ts::next_tx(&mut scenario, BUYER);
+    {
+        let mut cert = ts::take_shared<Certificate>(&scenario);
+        let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
+        clock::set_for_testing(&mut clock, 6_000);
+        expire_certificate(&mut cert, &clock);
+        assert!(cert.status == EXPIRED, 301);
+        clock::destroy_for_testing(clock);
+        ts::return_shared(cert);
+    };
+
+    ts::end(scenario);
+}
+
+#[test]
+#[expected_failure(abort_code = ENotYetExpired)]
+fun test_expire_certificate_too_early_aborts() {
+    let mut scenario = ts::begin(BUYER);
+
+    ts::next_tx(&mut scenario, PROVIDER);
+    {
+        register_endpoint(b"e", b"p", ts::ctx(&mut scenario));
+    };
+
+    ts::next_tx(&mut scenario, AUDITOR);
+    {
+        mint_auditor_cap(ts::ctx(&mut scenario));
+    };
+
+    ts::next_tx(&mut scenario, AUDITOR);
+    {
+        let cap = ts::take_from_sender<AuditorCap>(&scenario);
+        let mut cert = ts::take_shared<Certificate>(&scenario);
+        let endpoint_id = cert.endpoint_id;
+        let clock = clock::create_for_testing(ts::ctx(&mut scenario));
+        publish_audit(
+            &cap, &mut cert, endpoint_id, 1, VERIFIED,
+            b"ev", POLICY, b"eval", 10_000_000, &clock, ts::ctx(&mut scenario),
+        );
+        clock::destroy_for_testing(clock);
+        ts::return_shared(cert);
+        ts::return_to_sender(&scenario, cap);
+    };
+
+    // now (1_000) is well before valid_until_ms (10_000_000) -> must abort.
+    ts::next_tx(&mut scenario, BUYER);
+    {
+        let mut cert = ts::take_shared<Certificate>(&scenario);
+        let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
+        clock::set_for_testing(&mut clock, 1_000);
+        expire_certificate(&mut cert, &clock);
+        clock::destroy_for_testing(clock);
+        ts::return_shared(cert);
+    };
+
+    ts::end(scenario);
+}
+
+#[test]
+fun test_seal_approve_allows_cap_holder() {
+    let mut scenario = ts::begin(AUDITOR);
+
+    ts::next_tx(&mut scenario, AUDITOR);
+    {
+        mint_auditor_cap(ts::ctx(&mut scenario));
+    };
+
+    // AUDITOR presenting their own cap must not abort.
+    ts::next_tx(&mut scenario, AUDITOR);
+    {
+        let cap = ts::take_from_sender<AuditorCap>(&scenario);
+        seal_approve(b"some-probe-pack-id", &cap, ts::ctx(&mut scenario));
+        ts::return_to_sender(&scenario, cap);
+    };
+
+    ts::end(scenario);
+}
+
+#[test]
+#[expected_failure(abort_code = ENoAccess)]
+fun test_seal_approve_rejects_transferred_cap() {
+    let mut scenario = ts::begin(AUDITOR);
+
+    // AUDITOR mints a cap (auditor field = AUDITOR), then gives the object away.
+    ts::next_tx(&mut scenario, AUDITOR);
+    {
+        mint_auditor_cap(ts::ctx(&mut scenario));
+    };
+    ts::next_tx(&mut scenario, AUDITOR);
+    {
+        let cap = ts::take_from_sender<AuditorCap>(&scenario);
+        transfer::public_transfer(cap, OUTSIDER);
+    };
+
+    // OUTSIDER now owns the object but cap.auditor is still AUDITOR -> must abort.
+    ts::next_tx(&mut scenario, OUTSIDER);
+    {
+        let cap = ts::take_from_sender<AuditorCap>(&scenario);
+        seal_approve(b"some-probe-pack-id", &cap, ts::ctx(&mut scenario));
+        ts::return_to_sender(&scenario, cap);
     };
 
     ts::end(scenario);

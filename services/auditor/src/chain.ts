@@ -90,6 +90,42 @@ export async function settleEpoch(kp: Ed25519Keypair, slaId: string, certId: str
   }, kp);
 }
 
+export async function commitAudit(
+  kp: Ed25519Keypair,
+  endpointId: string,
+  policyHashHex: string,
+  probePackHashHex: string,
+  evaluatorHashHex: string,
+  epoch: number,
+): Promise<{ digest: string }> {
+  const r = await execStrict(() => {
+    const tx = new Transaction();
+    tx.moveCall({
+      target: target('commit_audit'),
+      arguments: [
+        tx.object(AUDITOR_CAP),
+        tx.pure.id(endpointId),
+        tx.pure.vector('u8', hexToU8(policyHashHex)),
+        tx.pure.vector('u8', hexToU8(probePackHashHex)),
+        tx.pure.vector('u8', hexToU8(evaluatorHashHex)),
+        tx.pure.u64(epoch),
+        tx.object.clock(),
+      ],
+    });
+    return tx;
+  }, kp);
+  return { digest: r.digest };
+}
+
+/** Permissionless: flip a stale certificate to EXPIRED once its validity window has passed. */
+export async function expireCertificate(kp: Ed25519Keypair, certId: string): Promise<ExecResult> {
+  return exec(() => {
+    const tx = new Transaction();
+    tx.moveCall({ target: target('expire_certificate'), arguments: [tx.object(certId), tx.object.clock()] });
+    return tx;
+  }, kp);
+}
+
 export interface CertView {
   status: number;
   epoch: number;

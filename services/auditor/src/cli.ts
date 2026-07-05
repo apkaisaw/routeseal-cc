@@ -15,7 +15,8 @@ import { loadKeypair } from './sui';
 import { POLICY_HASH, PROBE_PACK_HASH, EVALUATOR_HASH } from './policy';
 import { runAudit } from './pipeline';
 import { uploadEvidence } from './evidence-upload';
-import { registerEndpoint, createSla, publishAudit, settleEpoch, readCertificate, readSla } from './chain';
+import { registerEndpoint, createSla, publishAudit, settleEpoch, readCertificate, readSla, expireCertificate } from './chain';
+import { runSealDemo } from './seal-demo';
 
 const ABORTS: Record<number, string> = {
   0: 'ENotVerified', 1: 'EPolicyMismatch', 2: 'EEndpointMismatch', 3: 'EExpired',
@@ -120,6 +121,33 @@ async function cmdStatus(): Promise<void> {
   console.log(`sla      lastSettledEpoch=${sla.lastSettledEpoch} funds=${SUI(BigInt(sla.funds))} provider=${sla.provider}`);
 }
 
+/** Permissionless keeper: flip a stale certificate to EXPIRED once its validity window has passed.
+ *  Intended to be run on a schedule (cron) against long-lived endpoints; safe to call repeatedly. */
+async function cmdExpire(certId?: string): Promise<void> {
+  const state = loadState();
+  const target = certId ?? state?.certId;
+  if (!target) throw new Error('no certId given and no saved deployment state — run `setup` first or pass one explicitly');
+
+  const before = await readCertificate(target);
+  console.log(`cert ${target}  status=${statusName(before.status)}  validUntilMs=${before.validUntilMs}`);
+  if (before.status === statusCode('EXPIRED')) {
+    console.log('already EXPIRED — nothing to do.');
+    return;
+  }
+  if (Date.now() <= before.validUntilMs) {
+    console.log(`not yet expired (now=${Date.now()} <= validUntilMs=${before.validUntilMs}) — skipping.`);
+    return;
+  }
+
+  const kp = loadKeypair(BUYER);
+  const r = await expireCertificate(kp, target);
+  if (r.status === 'success') {
+    console.log(`✓ expired — tx ${explorerTx(r.digest)}`);
+  } else {
+    console.log(`✗ expire_certificate aborted (code ${r.abortCode})`);
+  }
+}
+
 async function cmdDemo(seed: number): Promise<void> {
   console.log('\n=== RouteSeal demo: same endpoint, two epochs, the certificate decides payment ===\n');
   const state = await cmdSetup();
@@ -147,8 +175,12 @@ async function main(): Promise<void> {
     cmdOffline(Number(rest[0] ?? '42'));
   } else if (cmd === 'demo') {
     await cmdDemo(Number(rest[0] ?? '42'));
+  } else if (cmd === 'expire') {
+    await cmdExpire(rest[0]);
+  } else if (cmd === 'seal-demo') {
+    await runSealDemo(Number(rest[0] ?? '42'));
   } else {
-    console.log('usage: cli.ts <setup | audit MODE EPOCH [seed] | demo [seed] | offline [seed] | status>');
+    console.log('usage: cli.ts <setup | audit MODE EPOCH [seed] | demo [seed] | offline [seed] | status | expire [certId] | seal-demo [seed]>');
   }
 }
 

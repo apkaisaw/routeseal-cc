@@ -218,5 +218,27 @@ WF-B built the modules in parallel; WF-C adversarial review caught a CRITICAL au
 (now fixed + regression-tested + re-deployed). Frontend (read-only) + README + DEMO_SCRIPT shipped.
 P1 next: real-relay adapters, Seal-encrypted probe packs, expiry cron, honest-relay Badge, 3rd page.
 
+## 12-build-p1. Status (2026-07-05): P1 (partial) COMPLETE
+Repo pushed public: github.com/apkaisaw/routeseal. Shipped, live on a fresh testnet deploy
+(package `0xccad3942…`, replacing the P0 package — each redeploy is a fresh publish, no upgrade
+path wired up):
+- **Move**: `expire_certificate` (permissionless, idempotent keeper flip to EXPIRED) +
+  `seal_approve` (Seal decrypt policy gated on AuditorCap ownership). 4 new tests (14 total, up
+  from 10) — happy path, too-early-abort, cap-holder-allowed, transferred-cap-rejected.
+- **`packages/seal-guard`**: real `@mysten/seal@0.10.0` integration (pinned to match
+  `@mysten/sui@1.45.2` — later seal majors need `@mysten/sui@2.x`, out of scope). Live round trip
+  verified on testnet: encrypt next epoch's probe pack → commit plaintext hash on-chain → ciphertext
+  to Walrus → decrypt via AuditorCap-gated session key + `seal_approve` PTB → re-hash matches. See
+  `services/auditor/src/seal-demo.ts`, results in DEPLOYED.md.
+- **Expiry keeper**: `cli.ts expire [certId]` — verified live (published a 2-second-validity cert,
+  confirmed VERIFIED→EXPIRED flip, confirmed second call is a safe no-op, confirmed
+  too-early call aborts at the Move level).
+- **Frontend**: 3rd tab **Public Verify** (+ standalone `?view=verify&cert=0x...` route, no wallet) —
+  live-reads any Certificate, renders a self-contained `data:image/svg+xml` shareable badge.
+- Real-relay adapters (needing actual provider API keys) intentionally NOT built — that's a
+  bigger decision (which provider, key custody, cost) left to the user; everything else in P1
+  scope needed no external keys and is done.
+- Full suite green: 57 tests (43 TS + 14 Move) + live testnet verification of all three features.
+
 ## 12. Handoff after context compression
 Read: (1) `../RouteSeal_Blueprint_Markdown_CN.md` (vision/judging), (2) this file (build contract), (3) `routeseal-cc/` tree + git log. Then resume at the first unchecked item in §8 Task Graph. Re-prime line: **"continue RouteSeal-cc per routeseal-cc/BUILD_PLAN.md"**.

@@ -17,6 +17,7 @@
     "@routeseal/demo-relay": "*",
     "@routeseal/evaluator": "*",
     "@routeseal/evidence": "*",
+    "@routeseal/seal-guard": "*",
     "@mysten/sui": "^1.30.0"
   }
 }

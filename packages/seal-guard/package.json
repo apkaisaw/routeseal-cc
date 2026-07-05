@@ -1,0 +1,19 @@
+{
+  "name": "@routeseal/seal-guard",
+  "version": "0.0.1",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@routeseal/shared": "*",
+    "@mysten/sui": "1.45.2",
+    "@mysten/seal": "0.10.0"
+  }
+}

@@ -18,6 +18,9 @@ body {
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 .app { max-width: 920px; margin: 0 auto; padding: 28px 20px 60px; }
+.app.standalone { max-width: 560px; padding: 20px 16px; }
+.verify input { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 8px 10px; font-size: 14px; }
+.verify button { background: var(--accent); border: none; color: #0b0f17; font-weight: 600; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
 header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .brand { display: flex; gap: 14px; align-items: center; }
 .logo { font-size: 30px; color: var(--accent); }
